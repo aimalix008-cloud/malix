@@ -1,0 +1,227 @@
+// Market Broker CRM — Prisma Schema
+// Run: npx prisma db push   (development)
+//      npx prisma migrate deploy  (production)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id           String        @id @default(uuid())
+  name         String
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  users        User[]
+  contacts     Contact[]
+  sources      Source[]
+  opportunities Opportunity[]
+  alerts       Alert[]
+  auditLogs    AuditLog[]
+  @@map("organizations")
+}
+
+model User {
+  id             String       @id @default(uuid())
+  organizationId String?      @map("organization_id")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  fullName       String       @map("full_name")
+  email          String?      @unique
+  role           String       @default("user")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  auditLogs      AuditLog[]
+  @@map("users")
+}
+
+model Contact {
+  id             String       @id @default(uuid())
+  organizationId String?      @map("organization_id")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  fullName       String?      @map("full_name")
+  phone          String?
+  whatsappId     String?      @map("whatsapp_id")
+  email          String?
+  companyName    String?      @map("company_name")
+  role           String?
+  tags           Json         @default("[]")
+  consentStatus  String       @default("unknown") @map("consent_status")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  opportunities  Opportunity[]
+  @@map("contacts")
+}
+
+model Source {
+  id             String        @id @default(uuid())
+  organizationId String?       @map("organization_id")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  sourceType     String        @map("source_type")
+  sourceName     String        @map("source_name")
+  sourceUrl      String?       @map("source_url")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  events         SourceEvent[]
+  @@map("sources")
+}
+
+model SourceEvent {
+  id           String    @id @default(uuid())
+  sourceId     String?   @map("source_id")
+  source       Source?   @relation(fields: [sourceId], references: [id])
+  externalId   String?   @map("external_id")
+  rawText      String?   @map("raw_text")
+  rawJson      Json?     @map("raw_json")
+  eventTime    DateTime? @map("event_time")
+  ingestedAt   DateTime  @default(now()) @map("ingested_at")
+  status       String    @default("new")
+  opportunities Opportunity[]
+  @@map("source_events")
+}
+
+model Product {
+  id             String        @id @default(uuid())
+  organizationId String?       @map("organization_id")
+  canonicalName  String        @map("canonical_name")
+  aliases        Json          @default("[]")
+  brand          String?
+  model          String?
+  category       String?
+  specs          Json          @default("{}")
+  condition      String?
+  unit           String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  opportunities  Opportunity[]
+  @@map("products")
+}
+
+model Opportunity {
+  id             String        @id @default(uuid())
+  organizationId String?       @map("organization_id")
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  sourceEventId  String?       @map("source_event_id")
+  sourceEvent    SourceEvent?  @relation(fields: [sourceEventId], references: [id])
+  contactId      String?       @map("contact_id")
+  contact        Contact?      @relation(fields: [contactId], references: [id])
+  productId      String?       @map("product_id")
+  product        Product?      @relation(fields: [productId], references: [id])
+  type           String
+  title          String
+  quantity       Decimal?
+  currency       String?
+  quotedPrice    Decimal?      @map("quoted_price")
+  targetPrice    Decimal?      @map("target_price")
+  urgency        String        @default("unknown")
+  confidence     Float         @default(0)
+  score          Int           @default(0)
+  scoreReason    String?       @map("score_reason")
+  status         String        @default("new")
+  needsReview    Boolean       @default(false) @map("needs_review")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  matchesAsOpp   Match[]       @relation("OpportunityMatches")
+  matchesAsCounterpart Match[] @relation("CounterpartMatches")
+  outreachDrafts OutreachDraft[]
+  scores         Score[]
+  tasks          Task[]
+  alerts         Alert[]
+  @@map("opportunities")
+}
+
+model Match {
+  id                       String       @id @default(uuid())
+  organizationId           String?      @map("organization_id")
+  opportunityId            String       @map("opportunity_id")
+  opportunity              Opportunity  @relation("OpportunityMatches", fields: [opportunityId], references: [id])
+  counterpartOpportunityId String?      @map("counterpart_opportunity_id")
+  counterpart              Opportunity? @relation("CounterpartMatches", fields: [counterpartOpportunityId], references: [id])
+  matchStrength            Int          @default(0) @map("match_strength")
+  matchReason              String?      @map("match_reason")
+  status                   String       @default("pending")
+  createdAt                DateTime     @default(now()) @map("created_at")
+  updatedAt                DateTime     @updatedAt @map("updated_at")
+  @@map("matches")
+}
+
+model OutreachDraft {
+  id              String      @id @default(uuid())
+  organizationId  String?     @map("organization_id")
+  opportunityId   String      @map("opportunity_id")
+  opportunity     Opportunity @relation(fields: [opportunityId], references: [id])
+  channel         String
+  subject         String?
+  message         String
+  tone            String?
+  cta             String?
+  questions       Json        @default("[]")
+  approvalRequired Boolean    @default(true) @map("approval_required")
+  approved        Boolean     @default(false)
+  sentAt          DateTime?   @map("sent_at")
+  status          String      @default("draft")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  @@map("outreach_drafts")
+}
+
+model Score {
+  id              String      @id @default(uuid())
+  organizationId  String?     @map("organization_id")
+  opportunityId   String      @map("opportunity_id")
+  opportunity     Opportunity @relation(fields: [opportunityId], references: [id])
+  overallScore    Int         @map("overall_score")
+  subscores       Json
+  reason          String?
+  risks           Json        @default("[]")
+  recommendedAction String?   @map("recommended_action")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  @@map("scores")
+}
+
+model Task {
+  id              String      @id @default(uuid())
+  organizationId  String?     @map("organization_id")
+  opportunityId   String?     @map("opportunity_id")
+  opportunity     Opportunity? @relation(fields: [opportunityId], references: [id])
+  taskType        String      @map("task_type")
+  status          String      @default("open")
+  payload         Json        @default("{}")
+  runAt           DateTime?   @map("run_at")
+  lastError       String?     @map("last_error")
+  attempts        Int         @default(0)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  @@map("tasks")
+}
+
+model Alert {
+  id              String      @id @default(uuid())
+  organizationId  String?     @map("organization_id")
+  organization    Organization? @relation(fields: [organizationId], references: [id])
+  opportunityId   String?     @map("opportunity_id")
+  opportunity     Opportunity? @relation(fields: [opportunityId], references: [id])
+  alertType       String      @map("alert_type")
+  title           String
+  body            String?
+  severity        String      @default("info")
+  status          String      @default("unread")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  @@map("alerts")
+}
+
+model AuditLog {
+  id              String       @id @default(uuid())
+  organizationId  String?      @map("organization_id")
+  organization    Organization? @relation(fields: [organizationId], references: [id])
+  entityType      String       @map("entity_type")
+  entityId        String       @map("entity_id")
+  action          String
+  payload         Json         @default("{}")
+  userId          String?      @map("user_id")
+  user            User?        @relation(fields: [userId], references: [id])
+  createdAt       DateTime     @default(now()) @map("created_at")
+  @@map("audit_logs")
+}
